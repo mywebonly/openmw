@@ -1,0 +1,133 @@
+diff --git a/MyGUIEngine/src/MyGUI_EditBox.cpp b/MyGUIEngine/src/MyGUI_EditBox.cpp
+index dfb3e29..3631036 100644
+--- a/MyGUIEngine/src/MyGUI_EditBox.cpp
++++ b/MyGUIEngine/src/MyGUI_EditBox.cpp
+@@ -17,10 +17,84 @@
+ 
+ #include <algorithm>
+ #include <cctype>
++#include <string>
++#include <utility>
++#include <vector>
+ 
+ namespace MyGUI
+ {
+ 
++	// Hands the text of message boxes to scripts of the application that own an edit box.
++	// An edit box whose caption is set to "mygui:messages" becomes a listener: it receives "mygui:ready" and then every message
++	// as if it had been typed there. A message is the text given by setCaptionWithReplacing to a widget with the user string
++	// "LuaMessage"; while there is a listener, the window of that widget is transparent.
++	// Everything is delivered at the start of a frame and not at once: a message can appear while a script is running.
++	namespace message_relay
++	{
++		static std::vector<EditBox*> listeners;
++		static std::vector<EditBox*> newcomers;
++		static std::vector<UString> messages;
++		static bool connected = false;
++
++		static bool contains(const std::vector<EditBox*>& _list, const EditBox* _item)
++		{
++			return std::find(_list.begin(), _list.end(), _item) != _list.end();
++		}
++
++		static void tell(EditBox* _listener, const UString& _text)
++		{
++			// a listener can be destroyed by the reaction to the previous text
++			if (!contains(listeners, _listener))
++				return;
++			_listener->setCaption(_text);
++			_listener->eventEditTextChange(_listener);
++		}
++
++		static void notifyFrameStart(float /*_time*/)
++		{
++			if (newcomers.empty() && messages.empty())
++				return;
++			const std::vector<EditBox*> greet = std::exchange(newcomers, {});
++			const std::vector<UString> texts = std::exchange(messages, {});
++			for (EditBox* listener : greet)
++				tell(listener, UString(std::string("mygui:ready")));
++			const std::vector<EditBox*> receivers = listeners;
++			for (const UString& text : texts)
++				for (EditBox* listener : receivers)
++					tell(listener, text);
++		}
++
++		static void listen(EditBox* _listener)
++		{
++			if (contains(listeners, _listener))
++				return;
++			listeners.push_back(_listener);
++			newcomers.push_back(_listener);
++			if (!connected)
++			{
++				connected = true;
++				Gui::getInstance().eventFrameStart += newDelegate(notifyFrameStart);
++			}
++		}
++
++		static void forget(EditBox* _listener)
++		{
++			listeners.erase(std::remove(listeners.begin(), listeners.end(), _listener), listeners.end());
++			newcomers.erase(std::remove(newcomers.begin(), newcomers.end(), _listener), newcomers.end());
++		}
++
++		void send(Widget* _widget, const UString& _text)
++		{
++			if (listeners.empty())
++				return;
++			messages.push_back(_text);
++			Widget* root = _widget;
++			while (root->getParent() != nullptr)
++				root = root->getParent();
++			root->setAlpha(0);
++		}
++	}
++
+ 	enum class EditCommand
+ 	{
+ 		Unknown,
+@@ -120,6 +194,8 @@ namespace MyGUI
+ 
+ 	void EditBox::shutdownOverride()
+ 	{
++		message_relay::forget(this);
++
+ 		mScrollViewClient = nullptr;
+ 		mClientText = nullptr;
+ 		mVScroll = nullptr;
+@@ -1638,6 +1714,8 @@ namespace MyGUI
+ 	void EditBox::setCaption(const UString& _value)
+ 	{
+ 		setText(_value, false);
++		if (_value.size() == 14 && _value.asUTF8() == "mygui:messages")
++			message_relay::listen(this);
+ 	}
+ 
+ 	const UString& EditBox::getCaption() const
+diff --git a/MyGUIEngine/src/MyGUI_TextBox.cpp b/MyGUIEngine/src/MyGUI_TextBox.cpp
+index d822ad7..1fb5ca0 100644
+--- a/MyGUIEngine/src/MyGUI_TextBox.cpp
++++ b/MyGUIEngine/src/MyGUI_TextBox.cpp
+@@ -12,6 +12,11 @@
+ namespace MyGUI
+ {
+ 
++	namespace message_relay
++	{
++		void send(Widget* _widget, const UString& _text); // MyGUI_EditBox.cpp
++	}
++
+ 	IntCoord TextBox::getTextRegion() const
+ 	{
+ 		return (nullptr == getSubWidgetText()) ? IntCoord() : getSubWidgetText()->getCoord();
+@@ -102,6 +107,9 @@ namespace MyGUI
+ 			}
+ 			setCaption(LanguageManager::getInstance().replaceTags(value));
+ 		}
++
++		if (isUserString("LuaMessage"))
++			message_relay::send(this, getCaption());
+ 	}
+ 
+ 	void TextBox::setTextShadowColour(const Colour& _value)

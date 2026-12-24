@@ -1,0 +1,41 @@
+name: MyGUIEngine.dll with messages for Lua
+on: push
+permissions:
+  contents: read
+jobs:
+  dll:
+    runs-on: windows-2022
+    env:
+      # the vcpkg revision of the packages of OpenMW 0.52.0 (openmw-deps-build 2026-11-05)
+      REVISION: 6d332a018c433fad20822ff4b536e4ccdc3413bd
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - name: vcpkg of the same revision
+        run: |
+          git init -q vcpkg && cd vcpkg
+          git remote add origin https://github.com/microsoft/vcpkg.git
+          git fetch -q --depth 1 origin $REVISION && git checkout -q FETCH_HEAD
+          ./bootstrap-vcpkg.sh -disableMetrics
+      - name: The same recipe with one more patch
+        run: |
+          mkdir ports && cp -r vcpkg/ports/mygui ports/mygui && cp messages.patch ports/mygui/
+          sed -i 's/^\( *\)\${basic_string_patch}/&\n\1messages.patch/' ports/mygui/portfile.cmake
+          sed -n 1,30p ports/mygui/portfile.cmake
+      - name: Build
+        run: ./vcpkg/vcpkg install mygui --overlay-ports=ports --triplet x64-windows-release --host-triplet x64-windows-release
+      - name: Collect
+        run: |
+          mkdir out
+          cp vcpkg/installed/x64-windows-release/bin/MyGUIEngine.dll out/
+          cp vcpkg/installed/x64-windows-release/share/mygui/copyright out/MyGUI-license.txt
+          cp messages.patch README.md out/
+      - name: Logs
+        if: failure()
+        run: tail -n 80 vcpkg/buildtrees/mygui/*.log || true
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MyGUIEngine
+          path: out
