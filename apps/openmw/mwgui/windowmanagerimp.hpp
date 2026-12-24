@@ -255,6 +255,8 @@ namespace MWGui
         /// Turn visibility of HUD on or off
         bool setHudVisibility(bool show) override;
         bool isHudVisible() const override { return mHudEnabled; }
+        void setMessageBoxesVisible(bool show) override;
+        bool areMessageBoxesVisible() const override { return mMessageBoxesEnabled; }
 
         void disallowMouse() override;
         void allowMouse() override;
@@ -496,6 +498,7 @@ namespace MWGui
         MyGUI::Widget* mInputBlocker;
 
         bool mHudEnabled;
+        bool mMessageBoxesEnabled = true;
         bool mCursorVisible;
         bool mCursorActive;
         bool mCursorInteractionEnabled;

@@ -836,6 +836,8 @@ namespace MWGui
         else if (showInDialogueMode != MWGui::ShowInDialogueMode_Only)
         {
             mMessageBoxManager->createMessageBox(message);
+            const MyGUI::UString text = MyGUI::LanguageManager::getInstance().replaceTags(MyGUI::UString(message));
+            MWBase::Environment::get().getLuaManager()->uiMessage(text.asUTF8());
         }
     }
 
@@ -1827,8 +1829,16 @@ namespace MWGui
     {
         mHudEnabled = show;
         updateVisible();
-        mMessageBoxManager->setVisible(mHudEnabled);
+        mMessageBoxManager->setVisible(mHudEnabled && mMessageBoxesEnabled);
         return mHudEnabled;
+    }
+
+    void WindowManager::setMessageBoxesVisible(bool show)
+    {
+        // Hidden boxes are still created and expire as usual: the game looks them up to not repeat a message.
+        mMessageBoxesEnabled = show;
+        if (mMessageBoxManager)
+            mMessageBoxManager->setVisible(mHudEnabled && mMessageBoxesEnabled);
     }
 
     bool WindowManager::getRestEnabled()

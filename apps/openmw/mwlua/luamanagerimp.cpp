@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <utility>
 
 #include <MyGUI_InputManager.h>
 
@@ -380,6 +381,13 @@ namespace MWLua
                 ? 0.f
                 : MWBase::Environment::get().getFrameDuration();
             mInputActions.update(frameDuration);
+            // Messages can come from any place of the engine, also while a script is running, so handlers are called here.
+            const std::vector<std::string> shownUiMessages = std::exchange(mShownUiMessages, {});
+            if (playerScripts)
+            {
+                for (const std::string& message : shownUiMessages)
+                    playerScripts->onUiMessage(message);
+            }
             mMenuScripts.onFrame(frameDuration);
             if (playerScripts)
                 playerScripts->onFrame(frameDuration);
@@ -440,6 +448,8 @@ namespace MWLua
         mGlobalScriptsStarted = false;
         mNewGameStarted = false;
         mDelayedUiModeChangedArg = std::nullopt;
+        mShownUiMessages.clear();
+        MWBase::Environment::get().getWindowManager()->setMessageBoxesVisible(true);
         if (!mPlayer.isEmpty())
         {
             mPlayer.getCellRef().unsetRefNum();
@@ -929,6 +939,7 @@ namespace MWLua
         LuaUi::clearMenuInterface();
         LuaUi::clearSettings();
         MWBase::Environment::get().getWindowManager()->setConsoleMode("");
+        MWBase::Environment::get().getWindowManager()->setMessageBoxesVisible(true);
         MWBase::Environment::get().getL10nManager()->dropCache();
         for (const std::string& name : mUiResourceManager.cursorNames())
             MWBase::Environment::get().getWindowManager()->removeLuaCursor(name);

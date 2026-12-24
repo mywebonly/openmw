@@ -176,6 +176,11 @@ Engine handler is a function defined by a script, that can be called by the engi
       | ``if key.symbol == 'z' and key.withShift then ...``
   * - onQuestUpdate(questId, stage)
     - | Called when a quest is updated.
+  * - onUiMessage(message)
+    - | Called when the game shows a message box without buttons, whoever has sent the message:
+      | the engine, an MWScript or a Lua script. `message` is the localized text.
+      | Messages that go to the dialogue window are not included.
+      | See also `setMessageBoxesVisible <openmw_ui.html##(ui).setMessageBoxesVisible>`_.
 
 **Only for menu scripts**
 

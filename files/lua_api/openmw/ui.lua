@@ -90,6 +90,17 @@
 -- ui.showMessage("Hello world", params)
 
 ---
+-- Shows or hides the built-in message boxes without buttons, so that a script can display messages in its own way.
+-- The engine handler `onUiMessage` is called in both cases. They become visible again when a game is loaded or scripts are reloaded.
+-- @function [parent=#ui] setMessageBoxesVisible
+-- @param #boolean visible
+
+---
+-- Returns whether the built-in message boxes without buttons are shown.
+-- @function [parent=#ui] areMessageBoxesVisible
+-- @return #boolean
+
+---
 -- Predefined colors for console output
 -- @field [parent=#ui] #CONSOLE_COLOR CONSOLE_COLOR
 

@@ -237,6 +237,10 @@ namespace MWBase
         virtual bool setHudVisibility(bool show) = 0;
         virtual bool isHudVisible() const = 0;
 
+        /// Whether the built-in message boxes are drawn. Messages are passed to Lua in any case.
+        virtual void setMessageBoxesVisible(bool show) = 0;
+        virtual bool areMessageBoxesVisible() const = 0;
+
         virtual void disallowMouse() = 0;
         virtual void allowMouse() = 0;
         virtual void notifyInputActionBound() = 0;
