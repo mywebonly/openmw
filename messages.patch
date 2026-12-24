@@ -1,8 +1,8 @@
 diff --git a/MyGUIEngine/src/MyGUI_EditBox.cpp b/MyGUIEngine/src/MyGUI_EditBox.cpp
-index dfb3e29..3631036 100644
+index dfb3e29..62d5e75 100644
 --- a/MyGUIEngine/src/MyGUI_EditBox.cpp
 +++ b/MyGUIEngine/src/MyGUI_EditBox.cpp
-@@ -17,10 +17,84 @@
+@@ -17,10 +17,105 @@
  
  #include <algorithm>
  #include <cctype>
@@ -22,6 +22,7 @@ index dfb3e29..3631036 100644
 +	{
 +		static std::vector<EditBox*> listeners;
 +		static std::vector<EditBox*> newcomers;
++		static std::vector<EditBox*> askers; // those with the caption "mygui:features"
 +		static std::vector<UString> messages;
 +		static bool connected = false;
 +
@@ -41,6 +42,13 @@ index dfb3e29..3631036 100644
 +
 +		static void notifyFrameStart(float /*_time*/)
 +		{
++			while (!askers.empty())
++			{
++				EditBox* asker = askers.back();
++				askers.pop_back();
++				asker->setCaption(UString(std::string("mygui:children-bottom")));
++				asker->eventEditTextChange(asker);
++			}
 +			if (newcomers.empty() && messages.empty())
 +				return;
 +			const std::vector<EditBox*> greet = std::exchange(newcomers, {});
@@ -53,23 +61,36 @@ index dfb3e29..3631036 100644
 +					tell(listener, text);
 +		}
 +
++		static void connect()
++		{
++			if (connected)
++				return;
++			connected = true;
++			Gui::getInstance().eventFrameStart += newDelegate(notifyFrameStart);
++		}
++
 +		static void listen(EditBox* _listener)
 +		{
 +			if (contains(listeners, _listener))
 +				return;
 +			listeners.push_back(_listener);
 +			newcomers.push_back(_listener);
-+			if (!connected)
-+			{
-+				connected = true;
-+				Gui::getInstance().eventFrameStart += newDelegate(notifyFrameStart);
-+			}
++			connect();
++		}
++
++		// "mygui:features" is answered with what this library can do besides the messages: "mygui:children-bottom", see MyGUI_Widget.cpp
++		static void ask(EditBox* _asker)
++		{
++			if (!contains(askers, _asker))
++				askers.push_back(_asker);
++			connect();
 +		}
 +
 +		static void forget(EditBox* _listener)
 +		{
 +			listeners.erase(std::remove(listeners.begin(), listeners.end(), _listener), listeners.end());
 +			newcomers.erase(std::remove(newcomers.begin(), newcomers.end(), _listener), newcomers.end());
++			askers.erase(std::remove(askers.begin(), askers.end(), _listener), askers.end());
 +		}
 +
 +		void send(Widget* _widget, const UString& _text)
@@ -87,7 +108,7 @@ index dfb3e29..3631036 100644
  	enum class EditCommand
  	{
  		Unknown,
-@@ -120,6 +194,8 @@ namespace MyGUI
+@@ -120,6 +215,8 @@ namespace MyGUI
  
  	void EditBox::shutdownOverride()
  	{
@@ -96,12 +117,14 @@ index dfb3e29..3631036 100644
  		mScrollViewClient = nullptr;
  		mClientText = nullptr;
  		mVScroll = nullptr;
-@@ -1638,6 +1714,8 @@ namespace MyGUI
+@@ -1638,6 +1735,10 @@ namespace MyGUI
  	void EditBox::setCaption(const UString& _value)
  	{
  		setText(_value, false);
 +		if (_value.size() == 14 && _value.asUTF8() == "mygui:messages")
 +			message_relay::listen(this);
++		else if (_value.size() == 14 && _value.asUTF8() == "mygui:features")
++			message_relay::ask(this);
  	}
  
  	const UString& EditBox::getCaption() const
@@ -131,3 +154,37 @@ index d822ad7..1fb5ca0 100644
  	}
  
  	void TextBox::setTextShadowColour(const Colour& _value)
+diff --git a/MyGUIEngine/src/MyGUI_Widget.cpp b/MyGUIEngine/src/MyGUI_Widget.cpp
+index e3a9cb2..6224de0 100644
+--- a/MyGUIEngine/src/MyGUI_Widget.cpp
++++ b/MyGUIEngine/src/MyGUI_Widget.cpp
+@@ -727,8 +727,28 @@ namespace MyGUI
+ 		eventChangeCoord(this);
+ 	}
+ 
+-	void Widget::setCoord(const IntCoord& _coord)
++	// A widget with the user string "ChildrenBottom" keeps what the application places in it at the bottom: the value says how many
++	// pixels are left under a child, whatever height the application asked for. Children that stretch or stick to a side are left alone.
++	static IntCoord placeAtBottom(const Widget* _child, const IntCoord& _coord)
++	{
++		const Widget* holder = _child->getParent();
++		if (holder == nullptr || !_child->getAlign().isDefault())
++			return _coord;
++		if (!holder->isUserString("ChildrenBottom"))
++		{
++			const Widget* outer = holder->getParent(); // the holder can be the client area of the skin
++			if (outer == nullptr || outer->getClientWidget() != holder || !outer->isUserString("ChildrenBottom"))
++				return _coord;
++			holder = outer;
++		}
++		const int left = utility::parseInt(holder->getUserString("ChildrenBottom"));
++		return {_coord.left, holder->getHeight() - _coord.height - left, _coord.width, _coord.height};
++	}
++
++	void Widget::setCoord(const IntCoord& _value)
+ 	{
++		const IntCoord _coord = placeAtBottom(this, _value);
++
+ 		// обновляем абсолютные координаты
+ 		mAbsolutePosition += _coord.point() - mCoord.point();
+ 
