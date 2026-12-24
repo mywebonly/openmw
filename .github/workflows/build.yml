@@ -29,7 +29,8 @@ jobs:
       - name: Collect
         run: |
           mkdir out
-          cp vcpkg/installed/x64-windows-release/bin/MyGUIEngine.dll out/
+          find vcpkg/installed/x64-windows-release/bin -name "MyGUI*"
+          cp "$(find vcpkg/installed/x64-windows-release/bin -name MyGUIEngine.dll | head -1)" out/          # in bin/Release
           cp vcpkg/installed/x64-windows-release/share/mygui/copyright out/MyGUI-license.txt
           cp messages.patch README.md out/
       - name: Logs
